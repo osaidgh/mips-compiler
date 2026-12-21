@@ -1,8 +1,9 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
+@dataclass(kw_only=True)
 class Node:
-    pass
+    line: int | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -27,7 +28,6 @@ class Function(Node):
     name: str
     params: list[str]
     body: Block
-    return_type: str
 
 
 @dataclass
@@ -79,12 +79,6 @@ class Assign(Node):
 
 
 @dataclass
-class Update(Node):
-    target: Node
-    delta: int
-
-
-@dataclass
 class ExprStmt(Node):
     expr: Node
 
@@ -98,7 +92,6 @@ class Print(Node):
 class If(Node):
     condition: Node
     yes: Node
-    no: Node | None = None
 
 
 @dataclass
@@ -117,7 +110,7 @@ class For(Node):
 
 @dataclass
 class Return(Node):
-    value: Node | None
+    value: Node
 
 
 @dataclass
