@@ -1,8 +1,9 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
+@dataclass(kw_only=True)
 class Node:
-    pass
+    line: int | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -28,6 +29,11 @@ class Function(Node):
     params: list[str]
     body: Block
     return_type: str
+    param_lines: list[int] = field(
+        default_factory=list,
+        kw_only=True,
+        compare=False
+    )
 
 
 @dataclass
