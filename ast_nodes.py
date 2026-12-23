@@ -28,6 +28,12 @@ class Function(Node):
     name: str
     params: list[str]
     body: Block
+    return_type: str
+    param_lines: list[int] = field(
+        default_factory=list,
+        kw_only=True,
+        compare=False
+    )
 
 
 @dataclass
@@ -79,6 +85,12 @@ class Assign(Node):
 
 
 @dataclass
+class Update(Node):
+    target: Node
+    delta: int
+
+
+@dataclass
 class ExprStmt(Node):
     expr: Node
 
@@ -92,6 +104,7 @@ class Print(Node):
 class If(Node):
     condition: Node
     yes: Node
+    no: Node | None = None
 
 
 @dataclass
@@ -110,7 +123,7 @@ class For(Node):
 
 @dataclass
 class Return(Node):
-    value: Node
+    value: Node | None
 
 
 @dataclass
