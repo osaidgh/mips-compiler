@@ -75,6 +75,43 @@ class ParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ParserError, r'Line 2, column 9:'):
             parse('int x;\nprint(1+);')
 
+    def test_parameter_and_body_lines(self):
+        fn = parse('int f(int a,\n int b) {\n int x;\n return a +\n b;\n}').items[0]
+        self.assertEqual(fn.line, 1)
+        self.assertEqual(fn.param_lines, [1, 2])
+        decl, result = fn.body.statements
+        self.assertEqual(decl.line, 3)
+        self.assertEqual(result.line, 4)
+        self.assertEqual(result.value.left.line, 4)
+        self.assertEqual(result.value.right.line, 5)
+
+    def test_index_and_call_lines(self):
+        stmt = parse('a[\n  1\n] =\n f(\n  x);').items[0]
+        self.assertEqual(stmt.target.line, 1)
+        self.assertEqual(stmt.target.index.line, 2)
+        self.assertEqual(stmt.value.line, 4)
+        self.assertEqual(stmt.value.args[0].line, 5)
+
+    def test_decrement(self):
+        self.assertEqual(parse('a[0]--;').items[0], Update(Index('a', Number(0)), -1))
+
+    def test_adjacent_signs_in_arithmetic(self):
+        self.assertEqual(parse('print(x--2);'), parse('print(x - (-2));'))
+        self.assertEqual(parse('print(x++2);'), parse('print(x + (+2));'))
+        self.assertEqual(parse('print(2*x--3*4);'), parse('print(2*x - (-3)*4);'))
+
+    def test_reject_prefix_updates(self):
+        for statement in ('++i;', '--i;', 'print(++i);', 'if (i) --i;', 'while (i) ++i;'):
+            with self.subTest(statement=statement):
+                with self.assertRaisesRegex(ParserError, r'Line 2, column \d+: prefix updates'):
+                    parse('int i = 1;\n' + statement)
+
+    def test_reject_prefix_for_update(self):
+        for op in ('++', '--'):
+            with self.subTest(op=op):
+                with self.assertRaisesRegex(ParserError, r'Line 2, column 3: prefix updates'):
+                    parse(f'for (int i=0; i<3;\n  {op}i) print(i);')
+
 
 if __name__ == '__main__':
     unittest.main()
