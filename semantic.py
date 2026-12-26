@@ -92,7 +92,8 @@ class SemanticAnalyzer:
 
                 self.define(
                     Symbol(name, None, offset),
-                    fn
+                    fn,
+                    line=fn.param_lines[i] if i < len(fn.param_lines) else None,
                 )
 
             for stmt in fn.body.statements:
@@ -106,9 +107,10 @@ class SemanticAnalyzer:
         return program
 
     @staticmethod
-    def error(node, message):
+    def error(node, message, *, line=None):
 
-        line = getattr(node, 'line', None)
+        if line is None:
+            line = getattr(node, 'line', None)
 
         if line is not None:
             message = f'Line {line}: {message}'
@@ -123,12 +125,13 @@ class SemanticAnalyzer:
                 f'Invalid array size for {node.name}'
             )
 
-    def define(self, symbol, node):
+    def define(self, symbol, node, *, line=None):
 
         if symbol.name in self.scopes[-1]:
             self.error(
                 node,
-                f'Duplicate declaration: {symbol.name}'
+                f'Duplicate declaration: {symbol.name}',
+                line=line,
             )
 
         self.scopes[-1][symbol.name] = symbol

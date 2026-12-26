@@ -1,10 +1,12 @@
-"""Unit tests for semantic analysis using AST nodes directly."""
+"""Check semantic rules on hand-built ASTs and parsed source programs."""
 import unittest
 from ast_nodes import (
     Program, VarDecl, Number, Var, Index, Assign, Block, Print, Function,
     Return, Call, ExprStmt, Binary, Unary, Ternary, For, Update, While, If, Empty,
 )
 from semantic import SemanticAnalyzer, SemanticError
+from lexer import Lexer
+from parser import Parser
 
 
 def analyze(*items):
@@ -140,6 +142,25 @@ class SemanticTests(unittest.TestCase):
         expr.line = 7
         with self.assertRaisesRegex(SemanticError, 'Line 7: Undeclared variable: missing'):
             analyze(Print(expr))
+
+    def test_source_error_lines(self):
+        cases = [
+            ('int x;\nprint(y);', 2, 'Undeclared variable: y'),
+            ('int a[2];\nprint(\n a);', 3, 'Array a requires an index'),
+            ('int x;\n\nint x;', 3, 'Duplicate global name: x'),
+            ('int f(){\n int a;\n int a;\n}', 3, 'Duplicate declaration: a'),
+            ('int f(int x,\n int x){return x;}', 2, 'Duplicate declaration: x'),
+            ('// top level\nreturn 1;', 2, 'return outside a function'),
+            ('int a[2];\nprint(a[2]);', 2, 'Array index out of range: a'),
+            ('int f(){\n return\n missing();\n}', 3, 'Unknown function: missing'),
+            ('print(\n2147483648);', 2, 'Integer literal outside signed 32-bit range'),
+        ]
+        for source, line, message in cases:
+            with self.subTest(source=source):
+                tree = Parser(Lexer(source).tokenize()).parse()
+                with self.assertRaises(SemanticError) as caught:
+                    SemanticAnalyzer().analyze(tree)
+                self.assertEqual(str(caught.exception), f'Line {line}: {message}')
 
 
 if __name__ == '__main__':
