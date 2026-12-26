@@ -54,6 +54,26 @@ class TestLexer(unittest.TestCase):
             ["==", "!=", "<", ">", "<=", ">=", "=", "EOF"],
         )
 
+    def test_update_and_logical_operators(self):
+        self.assertEqual(
+            self.types("i++; j--; !a && b || c != d;"),
+            [
+                "ID", "++", ";", "ID", "--", ";", "!", "ID",
+                "&&", "ID", "||", "ID", "!=", "ID", ";", "EOF",
+            ],
+        )
+
+    def test_division_and_remainder_next_to_comments(self):
+        self.assertEqual(
+            self.types("12/* block */ / 3 // line\n% 2"),
+            ["NUMBER", "/", "NUMBER", "%", "NUMBER", "EOF"],
+        )
+
+    def test_single_ampersand_and_pipe_are_invalid(self):
+        for symbol in ("&", "|"):
+            with self.subTest(symbol=symbol), self.assertRaises(LexerError):
+                tokenize(symbol)
+
     def test_arrays_and_ternary(self):
         self.assertEqual(
             self.types("a[0]=x>0?1:2;"),
