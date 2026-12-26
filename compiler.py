@@ -11,9 +11,7 @@ from codegen import CodeGenerator, CodeGenError
 
 def compile_source(source: str) -> str:
     tokens = Lexer(source).tokenize()
-
     ast = Parser(tokens).parse()
-    
     checked_ast = SemanticAnalyzer().analyze(ast)
     return CodeGenerator().generate(checked_ast)
 
@@ -54,3 +52,38 @@ def main(argv=None) -> int:
 
     args = cli.parse_args(argv)
 
+    output = args.output or Path("outputs") / f"{args.source.stem}_output.asm"
+
+    try:
+        if output.exists() and args.source.samefile(output):
+            raise ValueError(
+                "Input and output must be different files"
+            )
+
+        source = args.source.read_text(encoding="utf-8")
+
+        assembly = compile_source(source)
+
+        write_assembly(output, assembly)
+
+    except (
+        OSError,
+        ValueError,
+        LexerError,
+        ParserError,
+        SemanticError,
+        CodeGenError
+    ) as error:
+        print(
+            f"Compilation failed: {error}",
+            file=sys.stderr
+        )
+        return 1
+
+    print(f"Compilation successful: {output}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
