@@ -34,7 +34,7 @@ TOKEN_PATTERN = re.compile(
     r"|(?P<UNCLOSED_COMMENT>/\*)"
     r"|(?P<NUMBER>[0-9]+)"
     r"|(?P<ID>[a-zA-Z_][a-zA-Z0-9_]*)"
-    r"|(?P<SYMBOL>==|!=|<=|>=|[=+*<>?():;,{}\[\]-])"
+    r"|(?P<SYMBOL>==|!=|<=|>=|\+\+|--|&&|\|\||[=+*/%!<>?():;,{}\[\]-])"
     r"|(?P<INVALID>.)"
 )
 
