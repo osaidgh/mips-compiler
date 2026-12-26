@@ -15,7 +15,16 @@ class Parser:
                   '+': 5, '-': 5, '*': 6, '/': 6, '%': 6}
 
     def __init__(self, tokens: list[Token]):
-        self.tokens = tokens
+        self.tokens = []
+        for i, token in enumerate(tokens):
+            # Postfix updates end a statement or a for-loop clause.
+            # In expressions, keep parsing x--2 as x - (-2).
+            if token.type in ('++', '--') and tokens[i + 1].type not in (';', ')', 'EOF'):
+                sign = token.type[0]
+                self.tokens.append(Token(sign, sign, token.line, token.column))
+                self.tokens.append(Token(sign, sign, token.line, token.column + 1))
+            else:
+                self.tokens.append(token)
         self.pos = 0
 
     @property
@@ -49,19 +58,25 @@ class Parser:
             if self.at('INT') or self.at('VOID'):
                 typ = self.current.value
                 self.pos += 1
-                name = self.expect('ID').value
+                name = self.expect('ID')
                 if self.accept('('):
                     params = []
+                    param_lines = []
                     if self.at('VOID'):
                         self.expect('VOID')
                     elif not self.at(')'):
                         while True:
                             self.expect('INT')
-                            params.append(self.expect('ID').value)
+                            param = self.expect('ID')
+                            params.append(param.value)
+                            param_lines.append(param.line)
                             if not self.accept(','):
                                 break
                     self.expect(')')
-                    items.append(Function(name, params, self.block(), typ))
+                    items.append(Function(
+                        name.value, params, self.block(), typ,
+                        line=name.line, param_lines=param_lines,
+                    ))
                 else:
                     if typ != 'int':
                         self.error('variables must have type int')
@@ -71,7 +86,7 @@ class Parser:
                 items.append(self.statement())
         return Program(items)
 
-    def declaration_tail(self, name):
+    def declaration_tail(self, name: Token):
         size = None
         initializer = None
         if self.accept('['):
@@ -79,46 +94,49 @@ class Parser:
             self.expect(']')
         if self.accept('='):
             initializer = self.expression()
-        return VarDecl(name, size, initializer)
+        return VarDecl(name.value, size, initializer, line=name.line)
 
     def declaration(self):
         self.expect('INT')
-        return self.declaration_tail(self.expect('ID').value)
+        return self.declaration_tail(self.expect('ID'))
 
     def block(self):
-        self.expect('{')
+        opening = self.expect('{')
         statements = []
         while not self.at('}'):
             if self.at('EOF'):
                 self.error('unclosed block')
             statements.append(self.statement())
         self.expect('}')
-        return Block(statements)
+        return Block(statements, line=opening.line)
 
     def statement(self):
+        line = self.current.line
         if self.at('{'):
             return self.block()
         if self.accept(';'):
-            return Empty()
+            return Empty(line=line)
         if self.at('INT'):
             node = self.declaration()
         elif self.accept('PRINT'):
             self.expect('(')
-            node = Print(self.expression())
+            node = Print(self.expression(), line=line)
             self.expect(')')
         elif self.accept('RETURN'):
-            node = Return(None if self.at(';') else self.expression())
+            value = None if self.at(';') else self.expression()
+            node = Return(value, line=line)
         elif self.accept('IF'):
             self.expect('(')
             condition = self.expression()
             self.expect(')')
             yes = self.statement()
-            return If(condition, yes, self.statement() if self.accept('ELSE') else None)
+            no = self.statement() if self.accept('ELSE') else None
+            return If(condition, yes, no, line=line)
         elif self.accept('WHILE'):
             self.expect('(')
             condition = self.expression()
             self.expect(')')
-            return While(condition, self.statement())
+            return While(condition, self.statement(), line=line)
         elif self.accept('FOR'):
             self.expect('(')
             init = None if self.at(';') else (self.declaration() if self.at('INT') else self.simple())
@@ -127,53 +145,55 @@ class Parser:
             self.expect(';')
             update = None if self.at(')') else self.simple()
             self.expect(')')
-            return For(init, cond, update, self.statement())
+            return For(init, cond, update, self.statement(), line=line)
         else:
             node = self.simple()
         self.expect(';')
         return node
 
     def simple(self):
+        line = self.current.line
         expr = self.expression()
         if self.accept('='):
-            return Assign(expr, self.expression())
+            return Assign(expr, self.expression(), line=line)
         if self.accept('++'):
-            return Update(expr, 1)
+            return Update(expr, 1, line=line)
         if self.accept('--'):
-            return Update(expr, -1)
-        return ExprStmt(expr)
+            return Update(expr, -1, line=line)
+        return ExprStmt(expr, line=line)
 
     def expression(self):
         node = self.binary(1)
-        if self.accept('?'):
+        question = self.accept('?')
+        if question:
             yes = self.expression()
             self.expect(':')
-            node = Ternary(node, yes, self.expression())
+            node = Ternary(node, yes, self.expression(), line=question.line)
         return node
 
     def binary(self, minimum):
         left = self.unary()
         while self.PRECEDENCE.get(self.current.type, 0) >= minimum:
-            op = self.current.type
+            op = self.current
             self.pos += 1
-            right = self.binary(self.PRECEDENCE[op] + 1)
-            left = Binary(op, left, right)
+            right = self.binary(self.PRECEDENCE[op.type] + 1)
+            left = Binary(op.type, left, right, line=op.line)
         return left
 
     def unary(self):
         if self.current.type in ('+', '-', '!'):
-            op = self.current.type
+            op = self.current
             self.pos += 1
             operand = self.unary()
-            if op == '-' and isinstance(operand, Number) and operand.value == 2147483648:
-                return Number(-2147483648)
-            return Unary(op, operand)
+            if op.type == '-' and isinstance(operand, Number) and operand.value == 2147483648:
+                return Number(-2147483648, line=op.line)
+            return Unary(op.type, operand, line=op.line)
         return self.primary()
 
     def primary(self):
         token = self.accept('NUMBER')
         if token:
-            return Number(int(token.value))
+            return Number(int(token.value), line=token.line)
         token = self.accept('ID')
         if token:
             name = token.value
@@ -185,12 +205,12 @@ class Parser:
                         if not self.accept(','):
                             break
                 self.expect(')')
-                return Call(name, args)
+                return Call(name, args, line=token.line)
             if self.accept('['):
                 index = self.expression()
                 self.expect(']')
-                return Index(name, index)
-            return Var(name)
+                return Index(name, index, line=token.line)
+            return Var(name, line=token.line)
         if self.accept('('):
             node = self.expression()
             self.expect(')')
