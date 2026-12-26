@@ -1,6 +1,7 @@
 import argparse
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from lexer import Lexer, LexerError
 from parser import Parser, ParserError
@@ -12,12 +13,18 @@ def compile_source(source: str) -> str:
     tokens = Lexer(source).tokenize()
 
     ast = Parser(tokens).parse()
-
+    
     checked_ast = SemanticAnalyzer().analyze(ast)
+    return CodeGenerator().generate(checked_ast)
 
-    assembly = CodeGenerator().generate(checked_ast)
 
-    return assembly
+def write_assembly(output: Path, assembly: str) -> None:
+    """Replace the output only after the complete assembly has been written."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temp_dir:
+        temp_path = Path(temp_dir) / "program.asm"
+        temp_path.write_text(assembly, encoding="utf-8")
+        temp_path.replace(output)
 
 
 def main(argv=None) -> int:
@@ -35,53 +42,15 @@ def main(argv=None) -> int:
         "-o",
         "--output",
         type=Path,
-        help="Output assembly file"
+        help="Output file (default: outputs/<source_stem>_output.asm)"
+    )
+
+    cli.add_argument(
+        "--opt",
+        choices=("none",),
+        default="none",
+        help="Optimization mode (default: none, unoptimized MIPS)"
     )
 
     args = cli.parse_args(argv)
 
-    output = args.output or (
-        Path("outputs") / (args.source.stem + ".asm")
-    )
-
-    try:
-        if args.source.resolve() == output.resolve():
-            raise ValueError(
-                "Input and output must be different files"
-            )
-
-        source = args.source.read_text(encoding="utf-8")
-
-        assembly = compile_source(source)
-
-        output.parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-        output.write_text(
-            assembly,
-            encoding="utf-8"
-        )
-
-    except (
-        OSError,
-        ValueError,
-        LexerError,
-        ParserError,
-        SemanticError,
-        CodeGenError
-    ) as error:
-        print(
-            f"Compilation failed: {error}",
-            file=sys.stderr
-        )
-        return 1
-
-    print(f"Compilation successful: {output}")
-
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
