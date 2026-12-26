@@ -15,16 +15,7 @@ class Parser:
                   '+': 5, '-': 5, '*': 6, '/': 6, '%': 6}
 
     def __init__(self, tokens: list[Token]):
-        self.tokens = []
-        for i, token in enumerate(tokens):
-            # Postfix updates end a statement or a for-loop clause.
-            # In expressions, keep parsing x--2 as x - (-2).
-            if token.type in ('++', '--') and tokens[i + 1].type not in (';', ')', 'EOF'):
-                sign = token.type[0]
-                self.tokens.append(Token(sign, sign, token.line, token.column))
-                self.tokens.append(Token(sign, sign, token.line, token.column + 1))
-            else:
-                self.tokens.append(token)
+        self.tokens = tokens.copy()
         self.pos = 0
 
     @property
@@ -173,14 +164,29 @@ class Parser:
 
     def binary(self, minimum):
         left = self.unary()
-        while self.PRECEDENCE.get(self.current.type, 0) >= minimum:
+        while True:
             op = self.current
-            self.pos += 1
-            right = self.binary(self.PRECEDENCE[op.type] + 1)
-            left = Binary(op.type, left, right, line=op.line)
-        return left
+            kind = op.type
+            if kind in ('++', '--'):
+                if self.tokens[self.pos + 1].type in (';', ')', 'EOF'):
+                    return left  # Leave the postfix update for simple().
+                kind = kind[0]
+
+            precedence = self.PRECEDENCE.get(kind, 0)
+            if precedence < minimum:
+                return left
+
+            if kind != op.type:
+                # In x--2, consume the binary minus and keep the unary minus.
+                self.tokens[self.pos] = Token(kind, kind, op.line, op.column + 1)
+            else:
+                self.pos += 1
+            right = self.binary(precedence + 1)
+            left = Binary(kind, left, right, line=op.line)
 
     def unary(self):
+        if self.current.type in ('++', '--'):
+            self.error('prefix updates are unsupported; use a postfix update such as i++ or i--')
         if self.current.type in ('+', '-', '!'):
             op = self.current
             self.pos += 1

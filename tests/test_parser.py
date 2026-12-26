@@ -98,6 +98,19 @@ class ParserTests(unittest.TestCase):
     def test_adjacent_signs_in_arithmetic(self):
         self.assertEqual(parse('print(x--2);'), parse('print(x - (-2));'))
         self.assertEqual(parse('print(x++2);'), parse('print(x + (+2));'))
+        self.assertEqual(parse('print(2*x--3*4);'), parse('print(2*x - (-3)*4);'))
+
+    def test_reject_prefix_updates(self):
+        for statement in ('++i;', '--i;', 'print(++i);', 'if (i) --i;', 'while (i) ++i;'):
+            with self.subTest(statement=statement):
+                with self.assertRaisesRegex(ParserError, r'Line 2, column \d+: prefix updates'):
+                    parse('int i = 1;\n' + statement)
+
+    def test_reject_prefix_for_update(self):
+        for op in ('++', '--'):
+            with self.subTest(op=op):
+                with self.assertRaisesRegex(ParserError, r'Line 2, column 3: prefix updates'):
+                    parse(f'for (int i=0; i<3;\n  {op}i) print(i);')
 
 
 if __name__ == '__main__':
