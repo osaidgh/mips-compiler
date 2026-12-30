@@ -8,14 +8,23 @@ from parser import Parser, ParserError
 from semantic import SemanticAnalyzer, SemanticError
 from codegen import CodeGenerator, CodeGenError
 from optimizations.cf import ConstantFolding
+# Import each new pass here once its module exists in optimizations/.
+# AST passes: alg.py (algebraic simplification), uce.py (unreachable code elimination).
+# Code generators: sr.py (strength reduction), isel.py (instruction selection).
 
 
 def compile_source(source: str, opt: str = "none") -> str:
     tokens = Lexer(source).tokenize()
     ast = Parser(tokens).parse()
     checked_ast = SemanticAnalyzer().analyze(ast)
+    # cf: fold constants in the checked AST before generating MIPS.
     if opt == "cf":
         checked_ast = ConstantFolding().optimize(checked_ast)
+    # Add separate elif branches here, before the unknown-option check.
+    # alg: simplify algebraic identities and update checked_ast.
+    # uce: remove unreachable statements and update checked_ast.
+    # sr: return MIPS from the strength reduction generator.
+    # isel: return MIPS from the improved instruction selection generator.
     elif opt != "none":
         raise ValueError(f"Unknown optimization: {opt}")
     return CodeGenerator().generate(checked_ast)
@@ -50,6 +59,7 @@ def main(argv=None) -> int:
 
     cli.add_argument(
         "--opt",
+        # Add alg, uce, sr and isel to choices and help as each branch is wired.
         choices=("none", "cf"),
         default="none",
         help="Optimization mode: none (default) or cf (constant folding)"
