@@ -1,4 +1,8 @@
-from ast_nodes import Number, Binary, Unary
+from ast_nodes import (
+    Number, Binary, Unary, Ternary,
+    Program, Block, VarDecl, Assign, Print, If, While, For
+)
+
 
 class ConstantFolding:
 
@@ -8,6 +12,23 @@ class ConstantFolding:
     def fold_expression(self, node):
 
         if isinstance(node, Number):
+            return node
+        if isinstance(node, Ternary):
+
+            node.condition = self.fold_expression(node.condition)
+
+            if isinstance(node.condition, Number):
+
+                self.folded_count += 1
+
+                if node.condition.value != 0:
+                    return self.fold_expression(node.yes)
+
+                return self.fold_expression(node.no)
+
+            node.yes = self.fold_expression(node.yes)
+            node.no = self.fold_expression(node.no)
+
             return node
 
         if isinstance(node, Unary):
@@ -38,7 +59,7 @@ class ConstantFolding:
                 return Number(result, line=node.line)
 
             return node
-        
+
         if isinstance(node, Binary):
 
             node.left = self.fold_expression(node.left)
@@ -74,7 +95,7 @@ class ConstantFolding:
 
                     else:
                         result = left - quotient * right
-                        
+
                 elif node.op == '<':
                     result = int(left < right)
 
@@ -107,5 +128,45 @@ class ConstantFolding:
                 self.folded_count += 1
 
                 return Number(result, line=node.line)
-            
+
         return node
+
+    def optimize(self, program: Program) -> Program:
+        self.folded_count = 0
+        for statement in program.items:
+            self.fold_statement(statement)
+        return program
+
+    def fold_statement(self, node):
+        if isinstance(node, Block):
+            for statement in node.statements:
+                self.fold_statement(statement)
+
+        elif isinstance(node, VarDecl):
+            if node.initializer is not None:
+                node.initializer = self.fold_expression(node.initializer)
+
+        elif isinstance(node, Assign):
+            node.value = self.fold_expression(node.value)
+
+        elif isinstance(node, Print):
+            node.expr = self.fold_expression(node.expr)
+
+        elif isinstance(node, If):
+            node.condition = self.fold_expression(node.condition)
+            self.fold_statement(node.yes)
+            if node.no is not None:
+                self.fold_statement(node.no)
+
+        elif isinstance(node, While):
+            node.condition = self.fold_expression(node.condition)
+            self.fold_statement(node.body)
+
+        elif isinstance(node, For):
+            if node.init is not None:
+                self.fold_statement(node.init)
+            if node.condition is not None:
+                node.condition = self.fold_expression(node.condition)
+            if node.update is not None:
+                self.fold_statement(node.update)
+            self.fold_statement(node.body)
