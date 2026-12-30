@@ -7,12 +7,17 @@ from lexer import Lexer, LexerError
 from parser import Parser, ParserError
 from semantic import SemanticAnalyzer, SemanticError
 from codegen import CodeGenerator, CodeGenError
+from optimizations.cf import ConstantFolding
 
 
-def compile_source(source: str) -> str:
+def compile_source(source: str, opt: str = "none") -> str:
     tokens = Lexer(source).tokenize()
     ast = Parser(tokens).parse()
     checked_ast = SemanticAnalyzer().analyze(ast)
+    if opt == "cf":
+        checked_ast = ConstantFolding().optimize(checked_ast)
+    elif opt != "none":
+        raise ValueError(f"Unknown optimization: {opt}")
     return CodeGenerator().generate(checked_ast)
 
 
@@ -45,9 +50,9 @@ def main(argv=None) -> int:
 
     cli.add_argument(
         "--opt",
-        choices=("none",),
+        choices=("none", "cf"),
         default="none",
-        help="Optimization mode (default: none, unoptimized MIPS)"
+        help="Optimization mode: none (default) or cf (constant folding)"
     )
 
     args = cli.parse_args(argv)
@@ -62,7 +67,7 @@ def main(argv=None) -> int:
 
         source = args.source.read_text(encoding="utf-8")
 
-        assembly = compile_source(source)
+        assembly = compile_source(source, opt=args.opt)
 
         write_assembly(output, assembly)
 
