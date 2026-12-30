@@ -1,6 +1,7 @@
 from ast_nodes import (
-    Number, Binary, Unary, Ternary,
-    Program, Block, VarDecl, Assign, Print, If, While, For
+    Number, Binary, Unary, Ternary, Index, Call,
+    Program, Block, VarDecl, Assign, Print, If, While, For,
+    Function, Return, ExprStmt, Update,
 )
 
 
@@ -13,6 +14,15 @@ class ConstantFolding:
 
         if isinstance(node, Number):
             return node
+
+        if isinstance(node, Index):
+            node.index = self.fold_expression(node.index)
+            return node
+
+        if isinstance(node, Call):
+            node.args = [self.fold_expression(arg) for arg in node.args]
+            return node
+
         if isinstance(node, Ternary):
 
             node.condition = self.fold_expression(node.condition)
@@ -146,10 +156,20 @@ class ConstantFolding:
             if node.initializer is not None:
                 node.initializer = self.fold_expression(node.initializer)
 
-        elif isinstance(node, Assign):
-            node.value = self.fold_expression(node.value)
+        elif isinstance(node, Function):
+            self.fold_statement(node.body)
 
-        elif isinstance(node, Print):
+        elif isinstance(node, Return):
+            if node.value is not None:
+                node.value = self.fold_expression(node.value)
+
+        elif isinstance(node, (Assign, Update)):
+            if isinstance(node.target, Index):
+                self.fold_expression(node.target)
+            if isinstance(node, Assign):
+                node.value = self.fold_expression(node.value)
+
+        elif isinstance(node, (Print, ExprStmt)):
             node.expr = self.fold_expression(node.expr)
 
         elif isinstance(node, If):
